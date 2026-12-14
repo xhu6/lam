@@ -112,3 +112,8 @@ else()
 endif()
 
 install(TARGETS lam RUNTIME DESTINATION bin)
+
+include(CTest)
+if(BUILD_TESTING)
+  add_subdirectory(tests)
+endif()

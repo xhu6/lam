@@ -68,7 +68,7 @@ Expr readback(const Closure &closure, std::size_t depth = 0) {
   return std::visit(f, closure.expr->data);
 }
 
-enum class StepResult { Stuck, Progress };
+export enum class StepResult { Stuck, Progress };
 
 export class Krivine {
   Expr term;

@@ -13,6 +13,11 @@ cmake -S . -B build -G Ninja
 cmake --build build
 """
 
+[tasks.test]
+description = "Build and run tests"
+depends = ["build"]
+run = "ctest --test-dir build --output-on-failure"
+
 [tasks.format]
 description = "Format sources with clang-format"
 run = "find src -type f \\( -name '*.cpp' -o -name '*.cppm' \\) -print0 | xargs -0 clang-format -i"
