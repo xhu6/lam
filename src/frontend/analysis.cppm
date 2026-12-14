@@ -49,7 +49,10 @@ export using Captures = std::unordered_map<NodeID, std::vector<NodeID>>;
 std::vector<NodeID> merge_unique(const std::vector<NodeID> &a, const std::vector<NodeID> &b) {
   std::vector<NodeID> out;
   out.reserve(a.size() + b.size());
-  std::set_union(a.begin(), a.end(), b.begin(), b.end(), std::back_inserter(out));
+  out.insert(out.end(), a.begin(), a.end());
+  out.insert(out.end(), b.begin(), b.end());
+  std::sort(out.begin(), out.end());
+  out.erase(std::unique(out.begin(), out.end()), out.end());
   return out;
 }
 

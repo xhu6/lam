@@ -166,7 +166,7 @@ void analysis_tests(lam::test::Suite &suite) {
     std::vector<NodeID> expected_app{inner_id, outer_id};
     check_eq(captures.at(x_use), expected_x, "x captures outer binder");
     check_eq(captures.at(y_use), expected_y, "y captures inner binder");
-    check_eq(captures.at(app_id), expected_app, "application merges captures in order");
+    check_eq(captures.at(app_id), expected_app, "application merges captures in sorted NodeID order");
     check(captures.at(outer_id).empty(), "outer abstraction discharges all captures");
   });
 }
