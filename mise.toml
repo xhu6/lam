@@ -1,0 +1,31 @@
+[tools]
+cmake = "4.5"
+ninja = "1.13.2"
+
+[env]
+CC = "clang"
+CXX = "clang++"
+
+[tasks.build]
+description = "Configure and build lam"
+run = """
+cmake -S . -B build -G Ninja
+cmake --build build
+"""
+
+[tasks.format]
+description = "Format sources with clang-format"
+run = "find src -type f \\( -name '*.cpp' -o -name '*.cppm' \\) -print0 | xargs -0 clang-format -i"
+
+[tasks.format-check]
+description = "Check source formatting with clang-format"
+run = "find src -type f \\( -name '*.cpp' -o -name '*.cppm' \\) -print0 | xargs -0 clang-format --dry-run --Werror"
+
+[tasks.run]
+description = "Build and run the README example"
+depends = ["build"]
+run = '''./build/lam -c "(lam x. x x) (lam x. x)"'''
+
+[tasks.default]
+description = "Build and run lam"
+depends = ["run"]
