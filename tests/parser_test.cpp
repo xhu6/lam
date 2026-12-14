@@ -1,6 +1,7 @@
 import std;
 
 import lam.ast;
+import lam.interner;
 import lam.test;
 import lam.parser;
 
@@ -35,7 +36,7 @@ const Application &as_application(const Expr &expr) {
 
 void check_name(const std::optional<lam::ast::NameID> &name, std::string_view expected) {
   check(name.has_value(), std::format("expected name '{}', but name is missing", expected));
-  check_eq(lam::ast::name_of(*name), expected, "interned name");
+  check_eq(lam::interner::name_of(*name), expected, "interned name");
 }
 
 void check_parse_error(std::string_view source, std::string_view message, std::size_t offset, std::size_t length,

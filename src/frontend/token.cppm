@@ -2,6 +2,8 @@ export module lam.token;
 
 import std;
 
+import lam.interner;
+
 namespace lam::token {
 
 export enum class TokenType { Dot, Lam, LParen, RParen, Identifier, Eof, Error };
@@ -14,11 +16,13 @@ export struct SourceSpan {
 
 export struct Token {
   TokenType type;
-  std::string_view data;
+  // Interned lexeme for Identifier and Error tokens; invalid_id otherwise.
+  lam::interner::NameID text;
   SourceSpan location;
 
 public:
-  Token(TokenType type, std::string_view data, SourceSpan location = {}) : type(type), data(data), location(location) {}
+  Token(TokenType type, lam::interner::NameID text, SourceSpan location = {})
+    : type(type), text(text), location(location) {}
 };
 
 } // namespace lam::token

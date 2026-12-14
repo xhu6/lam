@@ -9,10 +9,6 @@ namespace lam::ast {
 export using NodeID = std::size_t;
 export using NameID = lam::interner::NameID;
 
-export NameID intern_name(std::string_view name) { return lam::interner::intern_name(name); }
-
-export std::string_view name_of(NameID id) { return lam::interner::name_of(id); }
-
 export struct Expression;
 
 export using Expr = std::unique_ptr<Expression>;

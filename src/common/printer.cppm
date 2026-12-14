@@ -3,10 +3,12 @@ export module lam.printer;
 import std;
 
 import lam.ast;
+import lam.interner;
 
 namespace lam::printer {
 
 using namespace lam::ast;
+using lam::interner::name_of;
 
 export enum class Style {
   Tree,     // Indented syntax tree with source names.

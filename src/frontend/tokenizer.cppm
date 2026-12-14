@@ -1,10 +1,13 @@
 export module lam.tokenizer;
 
 import std;
+import lam.interner;
 import lam.token;
 
 namespace lam::tokenizer {
 
+using lam::interner::intern_name;
+using lam::interner::invalid_id;
 using lam::token::Token;
 using lam::token::TokenType;
 
@@ -23,7 +26,7 @@ export class Tokenizer {
       return false;
     }
 
-    buffer.push_back({type, substr, {ptr, sv.size()}});
+    buffer.push_back({type, invalid_id, {ptr, sv.size()}});
     ptr += sv.size();
 
     return true;
@@ -37,9 +40,12 @@ export class Tokenizer {
     }
 
     if (ptr != cur) {
-      auto text = std::string_view(data).substr(ptr, cur - ptr);
-      auto type = text == "lam" ? TokenType::Lam : TokenType::Identifier;
-      buffer.push_back({type, text, {ptr, cur - ptr}});
+      auto raw = std::string_view(data).substr(ptr, cur - ptr);
+      if (raw == "lam") {
+        buffer.push_back({TokenType::Lam, invalid_id, {ptr, cur - ptr}});
+      } else {
+        buffer.push_back({TokenType::Identifier, intern_name(raw), {ptr, cur - ptr}});
+      }
       ptr = cur;
       return true;
     }
@@ -48,11 +54,11 @@ export class Tokenizer {
   }
 
   void extract_error() {
-    buffer.push_back({TokenType::Error, std::string_view(data).substr(ptr, 1), {ptr, 1}});
+    buffer.push_back({TokenType::Error, intern_name(std::string_view(data).substr(ptr, 1)), {ptr, 1}});
     ptr++;
   }
 
-  void extract_eof() { buffer.push_back({TokenType::Eof, "", {ptr, 0}}); }
+  void extract_eof() { buffer.push_back({TokenType::Eof, invalid_id, {ptr, 0}}); }
 
   void skip_whitespace() {
     while (ptr < data.size()) {

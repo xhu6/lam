@@ -1,11 +1,13 @@
 import std;
 
+import lam.interner;
 import lam.test;
 import lam.token;
 import lam.tokenizer;
 
 namespace {
 
+using lam::interner::name_of;
 using lam::test::check_eq;
 using lam::token::TokenType;
 using lam::tokenizer::Tokenizer;
@@ -20,7 +22,6 @@ void tokenizer_tests(lam::test::Suite &suite) {
 
     auto open = tokenizer.peek();
     check_eq(type_as_int(open.type), type_as_int(TokenType::LParen), "opening paren type");
-    check_eq(open.data, "(", "opening paren text");
     check_eq(open.location.offset, 2, "opening paren offset");
     check_eq(open.location.length, 1, "opening paren length");
 
@@ -28,7 +29,6 @@ void tokenizer_tests(lam::test::Suite &suite) {
 
     auto lam = tokenizer.peek();
     check_eq(type_as_int(lam.type), type_as_int(TokenType::Lam), "lam keyword type");
-    check_eq(lam.data, "lam", "lam keyword text");
     check_eq(lam.location.offset, 3, "lam keyword offset");
     check_eq(lam.location.length, 3, "lam keyword length");
 
@@ -36,7 +36,7 @@ void tokenizer_tests(lam::test::Suite &suite) {
 
     auto parameter = tokenizer.peek();
     check_eq(type_as_int(parameter.type), type_as_int(TokenType::Identifier), "parameter type");
-    check_eq(parameter.data, "x", "parameter text");
+    check_eq(name_of(parameter.text), "x", "parameter text");
     check_eq(parameter.location.offset, 7, "parameter offset");
 
     tokenizer.skip();
@@ -61,7 +61,6 @@ void tokenizer_tests(lam::test::Suite &suite) {
 
     auto eof = tokenizer.peek();
     check_eq(type_as_int(eof.type), type_as_int(TokenType::Eof), "eof type");
-    check_eq(eof.data, "", "eof text");
     check_eq(eof.location.offset, 14, "eof offset");
     check_eq(eof.location.length, 0, "eof length");
   });
@@ -71,30 +70,29 @@ void tokenizer_tests(lam::test::Suite &suite) {
 
     auto first = tokenizer.peek();
     check_eq(type_as_int(first.type), type_as_int(TokenType::Lam), "first token");
-    check_eq(first.data, "lam", "first text");
     tokenizer.skip();
 
     auto lambda = tokenizer.peek();
     check_eq(type_as_int(lambda.type), type_as_int(TokenType::Identifier), "lambda identifier");
-    check_eq(lambda.data, "lambda", "lambda text");
+    check_eq(name_of(lambda.text), "lambda", "lambda text");
     check_eq(lambda.location.offset, 4, "lambda offset");
     tokenizer.skip();
 
     auto lam1 = tokenizer.peek();
     check_eq(type_as_int(lam1.type), type_as_int(TokenType::Identifier), "lam1 identifier");
-    check_eq(lam1.data, "lam1", "lam1 text");
+    check_eq(name_of(lam1.text), "lam1", "lam1 text");
     check_eq(lam1.location.offset, 11, "lam1 offset");
     tokenizer.skip();
 
     auto x1 = tokenizer.peek();
     check_eq(type_as_int(x1.type), type_as_int(TokenType::Identifier), "x1 identifier");
-    check_eq(x1.data, "x1", "x1 text");
+    check_eq(name_of(x1.text), "x1", "x1 text");
     check_eq(x1.location.offset, 16, "x1 offset");
     tokenizer.skip();
 
     auto error = tokenizer.peek();
     check_eq(type_as_int(error.type), type_as_int(TokenType::Error), "underscore error");
-    check_eq(error.data, "_", "underscore error text");
+    check_eq(name_of(error.text), "_", "underscore error text");
     check_eq(error.location.offset, 19, "underscore offset");
     check_eq(error.location.length, 1, "underscore length");
     tokenizer.skip();
@@ -109,7 +107,7 @@ void tokenizer_tests(lam::test::Suite &suite) {
 
     auto x = tokenizer.peek();
     check_eq(type_as_int(x.type), type_as_int(TokenType::Identifier), "identifier after whitespace");
-    check_eq(x.data, "x", "identifier text");
+    check_eq(name_of(x.text), "x", "identifier text");
     check_eq(x.location.offset, 3, "identifier offset");
     check_eq(x.location.length, 1, "identifier length");
     tokenizer.skip();
@@ -125,7 +123,7 @@ void tokenizer_tests(lam::test::Suite &suite) {
     for (std::size_t i = 0; i < 3; ++i) {
       auto token = tokenizer.peek();
       check_eq(type_as_int(token.type), type_as_int(TokenType::Error), "error token type");
-      check_eq(token.data.size(), std::size_t{1}, "error token length");
+      check_eq(name_of(token.text).size(), std::size_t{1}, "error token length");
       check_eq(token.location.offset, i, "error token offset");
       check_eq(token.location.length, std::size_t{1}, "error token span length");
       tokenizer.skip();
@@ -141,16 +139,16 @@ void tokenizer_tests(lam::test::Suite &suite) {
 
     auto second = tokenizer.peek(1);
     check_eq(type_as_int(second.type), type_as_int(TokenType::Identifier), "second token type");
-    check_eq(second.data, "b", "second token text");
+    check_eq(name_of(second.text), "b", "second token text");
     check_eq(second.location.offset, 2, "second token offset");
 
     auto first = tokenizer.peek(0);
-    check_eq(first.data, "a", "first token still available");
+    check_eq(name_of(first.text), "a", "first token still available");
     check_eq(first.location.offset, 0, "first token offset");
 
     tokenizer.skip();
     auto remaining = tokenizer.peek();
-    check_eq(remaining.data, "b", "peek after skip");
+    check_eq(name_of(remaining.text), "b", "peek after skip");
     check_eq(remaining.location.offset, 2, "peek after skip offset");
 
     tokenizer.skip();
@@ -174,5 +172,23 @@ void tokenizer_tests(lam::test::Suite &suite) {
     check_eq(type_as_int(eof.type), type_as_int(TokenType::Eof), "eof after identifier");
     check_eq(eof.location.offset, std::size_t{1}, "eof offset after identifier");
     check_eq(eof.location.length, std::size_t{0}, "eof length after identifier");
+  });
+
+  suite.test("tokenizer: token text remains valid after copying or moving", [] {
+    std::optional<Tokenizer> copied;
+    {
+      Tokenizer original("identifier");
+      check_eq(name_of(original.peek().text), "identifier", "original token text");
+      copied.emplace(original);
+    }
+    check_eq(name_of(copied->peek().text), "identifier", "copied token text");
+
+    std::optional<Tokenizer> moved;
+    {
+      Tokenizer original("identifier");
+      original.peek();
+      moved.emplace(std::move(original));
+    }
+    check_eq(name_of(moved->peek().text), "identifier", "moved token text");
   });
 }

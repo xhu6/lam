@@ -3,11 +3,13 @@ export module lam.parser;
 import std;
 
 import lam.ast;
+import lam.interner;
 import lam.token;
 import lam.tokenizer;
 
 namespace lam::parser {
 
+using lam::interner::name_of;
 using lam::token::SourceSpan;
 using lam::tokenizer::Tokenizer;
 using namespace lam::ast;
@@ -30,7 +32,7 @@ export struct ParseError {
 export class Parser {
   std::string source;
   Tokenizer tokenizer;
-  std::vector<std::string_view> vars;
+  std::vector<NameID> vars;
   std::optional<ParseError> error_;
 
   // Trailing whitespace is insignificant and would otherwise put the Eof token
@@ -42,7 +44,7 @@ export class Parser {
     return input;
   }
 
-  std::optional<std::size_t> get_index(std::string_view var) {
+  std::optional<std::size_t> get_index(NameID var) {
     for (std::size_t i = vars.size(); i-- > 0;) {
       if (var == vars[i])
         return vars.size() - 1 - i;
@@ -89,11 +91,11 @@ export class Parser {
     case TokenType::RParen:
       return "')'";
     case TokenType::Identifier:
-      return std::format("identifier '{}'", token.data);
+      return std::format("identifier '{}'", name_of(token.text));
     case TokenType::Eof:
       return "end of input";
     case TokenType::Error:
-      return std::format("unexpected character '{}'", token.data);
+      return std::format("unexpected character '{}'", name_of(token.text));
     }
 
     return "unknown token";
@@ -105,7 +107,7 @@ export class Parser {
       return {};
 
     tokenizer.skip();
-    return make_expr(Variable{get_index(token.data), intern_name(token.data)});
+    return make_expr(Variable{get_index(token.text), token.text});
   }
 
   Expr parse_application() {
@@ -139,7 +141,7 @@ export class Parser {
       return fail(
         std::format("expected a parameter name after 'lam', found {}", describe(parameter)), parameter.location);
     }
-    vars.push_back(parameter.data);
+    vars.push_back(parameter.text);
     tokenizer.skip();
 
     auto dot = tokenizer.peek();
@@ -157,7 +159,7 @@ export class Parser {
 
     vars.pop_back();
 
-    return make_expr(Abstraction{std::move(e), intern_name(parameter.data)});
+    return make_expr(Abstraction{std::move(e), parameter.text});
   }
 
   Expr parse_atom() {
