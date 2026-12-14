@@ -105,7 +105,7 @@ export class Parser {
       return {};
 
     tokenizer.skip();
-    return make_expr(Variable{get_index(token.data)});
+    return make_expr(Variable{get_index(token.data), intern_name(token.data)});
   }
 
   Expr parse_application() {
@@ -157,7 +157,7 @@ export class Parser {
 
     vars.pop_back();
 
-    return make_expr(Abstraction{std::move(e)});
+    return make_expr(Abstraction{std::move(e), intern_name(parameter.data)});
   }
 
   Expr parse_atom() {

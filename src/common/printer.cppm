@@ -9,46 +9,47 @@ namespace lam::printer {
 using namespace lam::ast;
 
 export enum class Style {
-  Tree,     // Indented syntax tree with node IDs.
-  DeBruijn, // Anonymous binders and numeric indices, e.g. (lam _. 0).
-  Source,   // Generated binder names, e.g. (lam x. x).
+  Tree,     // Indented syntax tree with source names.
+  DeBruijn, // Anonymous binders and numeric indices, e.g. lam. 0.
+  Source,   // Source-like syntax with original or fresh binder names, e.g. lam x. x.
 };
 
 namespace {
 
-std::string binder_name(std::size_t depth) {
-  static constexpr std::array<std::string_view, 4> names = {"x", "y", "z", "w"};
+void collect_free_names(const Expr &expr, std::size_t depth, std::unordered_set<std::string_view> &out) {
+  std::visit(
+    [&](const auto &node) {
+      using T = std::decay_t<decltype(node)>;
 
-  auto name = std::string{names[depth % names.size()]};
-  if (auto round = depth / names.size(); round != 0)
-    name += std::to_string(round);
-
-  return name;
+      if constexpr (std::is_same_v<T, Variable>) {
+        const bool free = !node.index || *node.index >= depth;
+        if (free && node.name)
+          out.emplace(name_of(*node.name));
+      } else if constexpr (std::is_same_v<T, Abstraction>) {
+        collect_free_names(node.body, depth + 1, out);
+      } else {
+        static_assert(std::is_same_v<T, Application>, "Printer must cover all variant alternatives");
+        collect_free_names(node.left, depth, out);
+        collect_free_names(node.right, depth, out);
+      }
+    },
+    expr->data);
 }
 
-class TextPrinter {
-  bool debruijn;
-  std::vector<std::string> binders;
-
+class DeBruijnPrinter {
   std::string variable(const Variable &node, NodeID id) const {
-    // Free variables have no name in the AST, so use their node ID as a
-    // placeholder. Two occurrences of the same free variable will get
-    // different placeholders because the parser discards the original name.
-    if (!node.index)
-      return std::format("free{}", id);
-
-    if (debruijn)
+    if (node.index)
       return std::to_string(*node.index);
 
-    if (*node.index >= binders.size())
-      return std::format("free{}", id);
+    if (node.name)
+      return std::string{name_of(*node.name)};
 
-    return binders[binders.size() - 1 - *node.index];
+    // FVs should at least have a name
+    // If not, just use NodeID, since there is no way to check 2 FVs are equal
+    return std::format("#{}", id);
   }
 
 public:
-  explicit TextPrinter(bool debruijn) : debruijn(debruijn) {}
-
   // prec:
   //    0 = expression/body,
   //    1 = left side of an application,
@@ -61,7 +62,64 @@ public:
         if constexpr (std::is_same_v<T, Variable>) {
           return variable(node, expr->id);
         } else if constexpr (std::is_same_v<T, Abstraction>) {
-          std::string binder = debruijn ? "_" : binder_name(binders.size());
+          std::string text = std::format("lam. {}", render(node.body));
+          return prec > 0 ? std::format("({})", text) : text;
+        } else {
+          static_assert(std::is_same_v<T, Application>, "Printer must cover all variant alternatives");
+
+          std::string text = std::format("{} {}", render(node.left, 1), render(node.right, 2));
+          return prec > 1 ? std::format("({})", text) : text;
+        }
+      },
+      expr->data);
+  }
+};
+
+class SourcePrinter {
+  std::vector<std::string> binders;
+  std::unordered_set<std::string_view> free_names;
+
+  std::string variable(const Variable &node, NodeID id) const {
+    if (node.index && *node.index < binders.size())
+      return binders[binders.size() - 1 - *node.index];
+
+    if (node.name)
+      return std::string{name_of(*node.name)};
+
+    // FVs should at least have a name
+    // If not, just use NodeID, since there is no way to check 2 FVs are equal
+    return std::format("#{}", id);
+  }
+
+  std::string fresh_binder(const Abstraction &node) const {
+    auto taken = [&](std::string_view candidate) {
+      return free_names.contains(candidate) || std::find(binders.begin(), binders.end(), candidate) != binders.end();
+    };
+
+    std::string base = node.name ? std::string{name_of(*node.name)} : "x";
+    if (!taken(base))
+      return base;
+
+    // Add suffix if already taken
+    for (std::size_t i = 1;; ++i) {
+      auto candidate = std::format("{}_{}", base, i);
+      if (!taken(candidate))
+        return candidate;
+    }
+  }
+
+public:
+  explicit SourcePrinter(const Expr &expr) { collect_free_names(expr, 0, free_names); }
+
+  std::string render(const Expr &expr, int prec = 0) {
+    return std::visit(
+      [&](const auto &node) -> std::string {
+        using T = std::decay_t<decltype(node)>;
+
+        if constexpr (std::is_same_v<T, Variable>) {
+          return variable(node, expr->id);
+        } else if constexpr (std::is_same_v<T, Abstraction>) {
+          std::string binder = fresh_binder(node);
 
           binders.push_back(binder);
           std::string body = render(node.body);
@@ -82,7 +140,7 @@ public:
 
 } // namespace
 
-export void print(const Expr &expr, std::string prefix = "", bool last = true, bool root = true) {
+export void print_tree(const Expr &expr, std::string prefix = "", bool last = true, bool root = true) {
   std::visit(
     [&](const auto &node) {
       using T = std::decay_t<decltype(node)>;
@@ -94,17 +152,19 @@ export void print(const Expr &expr, std::string prefix = "", bool last = true, b
       std::string child_prefix = prefix + (root ? "" : (last ? "   " : "|  "));
 
       if constexpr (std::is_same_v<T, Variable>) {
+        auto name = node.name ? std::format(" ({})", name_of(*node.name)) : std::string{};
         if (node.index)
-          std::println("Variable {} #{}", *node.index, expr->id);
+          std::println("Var {}{}", *node.index, name);
         else
-          std::println("Variable ? #{}", expr->id);
+          std::println("Var ?{}", name);
       } else if constexpr (std::is_same_v<T, Abstraction>) {
-        std::println("Abstraction #{}", expr->id);
-        print(node.body, child_prefix, true, false);
+        auto name = node.name ? std::format(" ({})", name_of(*node.name)) : std::string{};
+        std::println("Abs{}", name);
+        print_tree(node.body, child_prefix, true, false);
       } else if constexpr (std::is_same_v<T, Application>) {
-        std::println("Application #{}", expr->id);
-        print(node.left, child_prefix, false, false);
-        print(node.right, child_prefix, true, false);
+        std::println("App");
+        print_tree(node.left, child_prefix, false, false);
+        print_tree(node.right, child_prefix, true, false);
       }
     },
     expr->data);
@@ -116,26 +176,25 @@ export void print(const std::unordered_map<NodeID, NodeID> &bindings) {
   }
 }
 
-// Render a closed expression using De Bruijn indices:
+// Render expression using De Bruijn indices. Free variables keep their source names, or fall back to placeholders when
+// a name is unavailable.
 //
-//   lam _. 0
-//   (lam _. lam _. 1)
-//   ((lam _. 0) (lam _. 0))
-//
-// Free variables (which have no index) are printed as placeholders.
-export std::string to_debruijn(const Expr &expr) { return std::format("({})", TextPrinter{true}.render(expr)); }
+//   lam. 0
+//   (lam. lam. 1)
+//   ((lam. 0) (lam. 0))
+export std::string to_debruijn(const Expr &expr) { return std::format("{}", DeBruijnPrinter{}.render(expr)); }
 
-// Render an expression as readable source, generating fresh binder names:
+// Render expression as readable source. Names are suffixed to avoid collisions.
 //
-//   (lam x. x)
-//   (lam x. lam y. x)
-//   ((lam x. x) (lam y. y))
-export std::string to_source(const Expr &expr) { return std::format("({})", TextPrinter{false}.render(expr)); }
+//   lam x. x
+//   lam x. lam y. x
+//   lam x. lam x_1. x_1
+export std::string to_source(const Expr &expr) { return std::format("{}", SourcePrinter{expr}.render(expr)); }
 
-export void print(const Expr &expr, Style style) {
+export void print(const Expr &expr, Style style = Style::Source) {
   switch (style) {
   case Style::Tree:
-    print(expr);
+    print_tree(expr);
     break;
   case Style::DeBruijn:
     std::println("{}", to_debruijn(expr));

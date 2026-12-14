@@ -14,6 +14,7 @@ Evaluate lambda calculus expressions.
 Options:
   -c, --code <expr>  Evaluate <expr> from the command line
   -a, --ast          Print the parsed syntax tree before evaluating
+  -d, --debruijn     Print the parsed expression using De Bruijn indices before evaluating
   -h, --help         Print this help and exit
 
 With no code or files, lam starts an interactive REPL.
@@ -84,7 +85,8 @@ void report_parse_error(
   std::println(std::cerr, "{}{}", caret, std::string(width, '^'));
 }
 
-bool evaluate_source(std::string_view label, const std::string &source, bool show_ast, std::size_t line_offset = 0) {
+bool evaluate_source(
+  std::string_view label, const std::string &source, bool show_ast, bool show_debruijn, std::size_t line_offset = 0) {
   lam::parser::Parser parser(source);
   auto expr = parser.parse();
 
@@ -99,7 +101,12 @@ bool evaluate_source(std::string_view label, const std::string &source, bool sho
   }
 
   if (show_ast) {
-    lam::printer::print(expr);
+    lam::printer::print(expr, lam::printer::Style::Tree);
+    std::println();
+  }
+
+  if (show_debruijn) {
+    lam::printer::print(expr, lam::printer::Style::DeBruijn);
     std::println();
   }
 
@@ -116,7 +123,7 @@ bool evaluate_source(std::string_view label, const std::string &source, bool sho
   return true;
 }
 
-int repl(bool show_ast) {
+int repl(bool show_ast, bool show_debruijn) {
   std::println("lam REPL. Type :help for help, :quit to exit.");
 
   std::string line;
@@ -152,7 +159,7 @@ int repl(bool show_ast) {
       continue;
     }
 
-    evaluate_source("<stdin>", line, show_ast, line_number - 1);
+    evaluate_source("<stdin>", line, show_ast, show_debruijn, line_number - 1);
   }
 
   return 0;
@@ -170,6 +177,7 @@ struct Input {
 int main(int argc, char **argv) {
   std::vector<Input> inputs;
   bool show_ast = false;
+  bool show_debruijn = false;
 
   for (int i = 1; i < argc; ++i) {
     std::string_view arg = argv[i];
@@ -181,6 +189,11 @@ int main(int argc, char **argv) {
 
     if (arg == "-a" || arg == "--ast") {
       show_ast = true;
+      continue;
+    }
+
+    if (arg == "-d" || arg == "--debruijn") {
+      show_debruijn = true;
       continue;
     }
 
@@ -212,13 +225,13 @@ int main(int argc, char **argv) {
   }
 
   if (inputs.empty())
-    return repl(show_ast);
+    return repl(show_ast, show_debruijn);
 
   int status = 0;
 
   for (const auto &input : inputs) {
     if (input.kind == Input::Kind::Code) {
-      if (!evaluate_source("<code>", input.value, show_ast))
+      if (!evaluate_source("<code>", input.value, show_ast, show_debruijn))
         status = 1;
       continue;
     }
@@ -230,7 +243,7 @@ int main(int argc, char **argv) {
       continue;
     }
 
-    if (!evaluate_source(input.value, *source, show_ast))
+    if (!evaluate_source(input.value, *source, show_ast, show_debruijn))
       status = 1;
   }
 
