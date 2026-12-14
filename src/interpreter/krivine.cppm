@@ -87,14 +87,14 @@ public:
 
         for (std::size_t i = 0; i < node.index; i++) {
           if (env == nullptr) {
-            lam::abort::abort("Invalid De Brujin index detected");
+            lam::abort::abort("Invalid De Bruijn index detected");
           }
 
           env = env->next;
         }
 
         if (env == nullptr) {
-          lam::abort::abort("Invalid De Brujin index detected");
+          lam::abort::abort("Invalid De Bruijn index detected");
         }
 
         auto c = env->closure;
@@ -144,6 +144,7 @@ public:
   }
 };
 
+// Evaluate under WHNF
 export Expr evaluate(const Expr &e) {
   Krivine k{clone_expr(e)};
 

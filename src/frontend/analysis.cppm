@@ -18,15 +18,13 @@ void _find_resolution(const Expr &e, std::vector<NodeID> &vars, Resolution &r) {
       if constexpr (std::is_same_v<T, Variable>) {
         if (S.index)
           r[e->id] = vars[vars.size() - 1 - S.index.value()];
-        else
-          // ERROR
-          ;
+        // Free variables have no enclosing binder to resolve to.
       } else if constexpr (std::is_same_v<T, Abstraction>) {
         vars.push_back({e->id});
         _find_resolution(S.body, vars, r);
         vars.pop_back();
       } else {
-        static_assert(std::is_same_v<T, Application>, "Artifact visitor must cover all variant alternatives");
+        static_assert(std::is_same_v<T, Application>, "Resolution visitor must cover all variant alternatives");
         _find_resolution(S.left, vars, r);
         _find_resolution(S.right, vars, r);
       }
@@ -83,7 +81,7 @@ void _find_captures(const Expr &e, const Resolution &r, Captures &captures) {
         captures[e->id] = remove_binder(captures.at(S.body->id), e->id);
 
       } else {
-        static_assert(std::is_same_v<T, Application>, "Artifact visitor must cover all variant alternatives");
+        static_assert(std::is_same_v<T, Application>, "Capture visitor must cover all variant alternatives");
         _find_captures(S.left, r, captures);
         _find_captures(S.right, r, captures);
         captures[e->id] = merge_unique(captures.at(S.left->id), captures.at(S.right->id));

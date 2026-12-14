@@ -14,7 +14,7 @@ export struct Expression;
 export using Expr = std::unique_ptr<Expression>;
 
 export struct Variable {
-  std::optional<std::size_t> index; // De Brujin
+  std::optional<std::size_t> index; // De Bruijn
   std::optional<NameID> name;
 };
 
@@ -51,7 +51,7 @@ export Expr clone_expr(const Expr &e) {
       } else if constexpr (std::is_same_v<T, Abstraction>) {
         return make_expr<Abstraction>({clone_expr(node.body), node.name});
       } else {
-        static_assert(std::is_same_v<T, Application>, "Generator must cover all variant alternatives");
+        static_assert(std::is_same_v<T, Application>, "clone_expr must cover all variant alternatives");
         return make_expr<Application>({clone_expr(node.left), clone_expr(node.right)});
       }
     },
