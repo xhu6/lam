@@ -97,7 +97,7 @@ export class Tokenizer {
   }
 
 public:
-  Tokenizer(std::string data) { this->data = data; }
+  Tokenizer(std::string data) : data(std::move(data)) {}
 
   Token peek(std::size_t n = 0) {
     if (buffer.size() <= n) {
