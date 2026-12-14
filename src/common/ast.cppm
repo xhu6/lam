@@ -2,43 +2,16 @@ export module lam.ast;
 
 import std;
 
+import lam.interner;
+
 namespace lam::ast {
 
 export using NodeID = std::size_t;
-export using NameID = std::size_t;
+export using NameID = lam::interner::NameID;
 
-namespace {
+export NameID intern_name(std::string_view name) { return lam::interner::intern_name(name); }
 
-class NameTable {
-  // Deque keeps references (std::string_view) stable
-  std::deque<std::string> names;
-  std::unordered_map<std::string_view, NameID> ids;
-
-public:
-  NameID intern(std::string_view name) {
-    if (auto it = ids.find(name); it != ids.end())
-      return it->second;
-
-    names.emplace_back(name);
-    const auto id = names.size() - 1;
-    ids.emplace(names.back(), id);
-
-    return id;
-  }
-
-  std::string_view lookup(NameID id) const { return names[id]; }
-};
-
-NameTable &name_table() {
-  static NameTable table;
-  return table;
-}
-
-} // namespace
-
-export NameID intern_name(std::string_view name) { return name_table().intern(name); }
-
-export std::string_view name_of(NameID id) { return name_table().lookup(id); }
+export std::string_view name_of(NameID id) { return lam::interner::name_of(id); }
 
 export struct Expression;
 
