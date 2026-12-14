@@ -138,6 +138,8 @@ public:
       stack.pop_back();
     }
 
+    env = nullptr;
+
     return std::move(term);
   }
 };
