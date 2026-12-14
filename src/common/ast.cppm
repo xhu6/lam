@@ -37,15 +37,10 @@ struct Expression {
   NodeID id;
   std::variant<Variable, Abstraction, Application> data;
 
-  template <typename T> Expression(T &&data) {
-    this->id = generate_id();
-    this->data = std::forward<T>(data);
-  }
+  template <typename T> Expression(T &&data) : id(generate_id()), data(std::forward<T>(data)) {}
 };
 
-export template <class T> Expr make_expr(T &&node) {
-  return std::make_unique<Expression>(Expression(std::forward<T>(node)));
-}
+export template <class T> Expr make_expr(T &&node) { return std::make_unique<Expression>(std::forward<T>(node)); }
 
 export Expr clone_expr(const Expr &e) {
   return std::visit(
