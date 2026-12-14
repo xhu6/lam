@@ -23,7 +23,7 @@ export class Tokenizer {
       return false;
     }
 
-    buffer.push_back({type, substr});
+    buffer.push_back({type, substr, {ptr, sv.size()}});
     ptr += sv.size();
 
     return true;
@@ -37,7 +37,9 @@ export class Tokenizer {
     }
 
     if (ptr != cur) {
-      buffer.push_back({TokenType::Identifier, std::string_view(data).substr(ptr, cur - ptr)});
+      auto text = std::string_view(data).substr(ptr, cur - ptr);
+      auto type = text == "lam" ? TokenType::Lam : TokenType::Identifier;
+      buffer.push_back({type, text, {ptr, cur - ptr}});
       ptr = cur;
       return true;
     }
@@ -45,7 +47,12 @@ export class Tokenizer {
     return false;
   }
 
-  void extract_eof() { buffer.push_back({TokenType::Eof, ""}); }
+  void extract_error() {
+    buffer.push_back({TokenType::Error, std::string_view(data).substr(ptr, 1), {ptr, 1}});
+    ptr++;
+  }
+
+  void extract_eof() { buffer.push_back({TokenType::Eof, "", {ptr, 0}}); }
 
   void skip_whitespace() {
     while (ptr < data.size()) {
@@ -64,14 +71,17 @@ export class Tokenizer {
       return;
     if (extract(TokenType::Dot, "."))
       return;
-    if (extract(TokenType::Lam, "lam"))
-      return;
     if (extract(TokenType::RParen, ")"))
       return;
     if (extract_identifier())
       return;
 
-    extract_eof();
+    if (ptr >= data.size()) {
+      extract_eof();
+      return;
+    }
+
+    extract_error();
   }
 
   void add_tokens(std::size_t n) {
