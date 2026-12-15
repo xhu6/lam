@@ -58,36 +58,16 @@ set(LAM_READBACK_RUNTIME_BC "${CMAKE_CURRENT_BINARY_DIR}/readback_runtime.bc")
 set(LAM_READBACK_RUNTIME_INC "${CMAKE_CURRENT_BINARY_DIR}/readback_runtime.inc")
 set(LAM_EMBED_BITCODE_SCRIPT "${CMAKE_CURRENT_SOURCE_DIR}/src/runtime/embed_bitcode.cmake")
 
-# The readback runtime is embedded as LLVM bitcode, so it needs clang. Also,
-# LLVM cannot read bitcode produced by a newer LLVM version, so the compiler
-# must not be newer than the linked LLVM.
-set(LAM_BITCODE_COMPILER "${CMAKE_CXX_COMPILER}" CACHE FILEPATH
-  "Clang compiler used to emit the readback runtime LLVM bitcode")
-execute_process(
-  COMMAND "${LAM_BITCODE_COMPILER}" --version
-  OUTPUT_VARIABLE LAM_BITCODE_COMPILER_VERSION_OUTPUT
-  ERROR_QUIET
-  RESULT_VARIABLE LAM_BITCODE_COMPILER_RESULT)
-if(NOT LAM_BITCODE_COMPILER_RESULT EQUAL 0)
-  message(FATAL_ERROR
-    "Cannot execute LAM_BITCODE_COMPILER '${LAM_BITCODE_COMPILER}'.\n"
-    "Set it to a Clang++ executable compatible with the linked LLVM version.")
-endif()
-if(NOT LAM_BITCODE_COMPILER_VERSION_OUTPUT MATCHES "clang version ([0-9]+)")
-  message(FATAL_ERROR
-    "LAM_BITCODE_COMPILER '${LAM_BITCODE_COMPILER}' is not Clang.\n"
-    "The readback runtime must be compiled to LLVM bitcode with Clang; "
-    "set LAM_BITCODE_COMPILER to a Clang++ executable compatible with the linked LLVM version.")
-endif()
-set(LAM_BITCODE_COMPILER_MAJOR "${CMAKE_MATCH_1}")
+# The readback runtime is embedded as LLVM bitcode, so it needs clang.
+find_program(LAM_CLANG_EXECUTABLE NAMES clang REQUIRED)
 
 add_custom_command(
   OUTPUT "${LAM_READBACK_RUNTIME_INC}"
-  COMMAND "${LAM_BITCODE_COMPILER}" -std=c++17 -O2 -emit-llvm -c -fPIC -fno-exceptions -fno-rtti
+  COMMAND "${LAM_CLANG_EXECUTABLE}" -std=c++17 -O2 -emit-llvm -c -fPIC -fno-exceptions -fno-rtti
           "${LAM_READBACK_RUNTIME_SOURCE}" -o "${LAM_READBACK_RUNTIME_BC}"
   COMMAND "${CMAKE_COMMAND}" "-DINPUT=${LAM_READBACK_RUNTIME_BC}" "-DOUTPUT=${LAM_READBACK_RUNTIME_INC}"
           -P "${LAM_EMBED_BITCODE_SCRIPT}"
-  DEPENDS "${LAM_READBACK_RUNTIME_SOURCE}" "${LAM_EMBED_BITCODE_SCRIPT}" "${LAM_BITCODE_COMPILER}"
+  DEPENDS "${LAM_READBACK_RUNTIME_SOURCE}" "${LAM_EMBED_BITCODE_SCRIPT}" "${LAM_CLANG_EXECUTABLE}"
   COMMENT "Compiling readback runtime to LLVM bitcode"
   VERBATIM)
 
@@ -157,14 +137,6 @@ else()
   target_compile_options(lam_core PRIVATE ${LLVM_CXXFLAGS_LIST})
   target_link_directories(lam_core PRIVATE ${LLVM_LIBDIR})
   target_link_libraries(lam_core PRIVATE ${LLVM_LIBS_LIST})
-endif()
-
-string(REGEX MATCH "^([0-9]+)" LAM_LLVM_MAJOR "${LLVM_VERSION}")
-if(NOT "${LAM_LLVM_MAJOR}" STREQUAL "" AND ${LAM_BITCODE_COMPILER_MAJOR} GREATER ${LAM_LLVM_MAJOR})
-  message(FATAL_ERROR
-    "LAM_BITCODE_COMPILER is Clang ${LAM_BITCODE_COMPILER_MAJOR}, but the linked LLVM is ${LLVM_VERSION}.\n"
-    "LLVM ${LAM_LLVM_MAJOR} cannot read bitcode produced by newer Clang ${LAM_BITCODE_COMPILER_MAJOR}.\n"
-    "Set LAM_BITCODE_COMPILER to a Clang++ executable whose major version is <= ${LAM_LLVM_MAJOR}.")
 endif()
 
 install(TARGETS lam RUNTIME DESTINATION bin)
