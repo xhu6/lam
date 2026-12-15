@@ -2,6 +2,7 @@ export module lam.cli.eval;
 
 import std;
 
+import lam.cli.compile;
 import lam.cli.support;
 import lam.krivine;
 import lam.printer;
@@ -16,14 +17,15 @@ Options:
   -c, --code <expr>  Evaluate <expr> from the command line
   -a, --ast          Print the parsed syntax tree before evaluating
   -d, --debruijn     Print the parsed expression using De Bruijn indices before evaluating
+  --jit              Execute using the LLVM JIT backend instead of the interpreter
   -h, --help         Print this help and exit
 
 With no code or files, lam starts an interactive REPL.
 In the REPL, use :help for help and :quit to exit.
 )";
 
-export bool evaluate_source(
-  std::string_view label, const std::string &source, bool show_ast, bool show_debruijn, std::size_t line_offset = 0) {
+export bool evaluate_source(std::string_view label, const std::string &source, bool show_ast, bool show_debruijn,
+  std::size_t line_offset = 0, bool use_jit = false) {
   auto expr = parse_source(label, source, line_offset);
   if (!expr)
     return false;
@@ -36,6 +38,16 @@ export bool evaluate_source(
   if (show_debruijn) {
     lam::printer::print(*expr, lam::printer::Style::DeBruijn);
     std::println();
+  }
+
+  if (use_jit) {
+    auto result = lam::cli::run_expression(*expr, label);
+    if (!result)
+      return false;
+
+    std::println("{}", *result);
+    std::println();
+    return true;
   }
 
   auto result = lam::krivine::evaluate(*expr);
@@ -51,7 +63,7 @@ export bool evaluate_source(
   return true;
 }
 
-export int repl(bool show_ast, bool show_debruijn) {
+export int repl(bool show_ast, bool show_debruijn, bool use_jit = false) {
   std::println("lam REPL. Type :help for help, :quit to exit.");
 
   std::string line;
@@ -87,7 +99,7 @@ export int repl(bool show_ast, bool show_debruijn) {
       continue;
     }
 
-    evaluate_source("<stdin>", line, show_ast, show_debruijn, line_number - 1);
+    evaluate_source("<stdin>", line, show_ast, show_debruijn, line_number - 1, use_jit);
   }
 
   return 0;
@@ -97,6 +109,7 @@ export int eval_main(int argc, char **argv) {
   std::vector<Input> inputs;
   bool show_ast = false;
   bool show_debruijn = false;
+  bool use_jit = false;
 
   for (int i = 1; i < argc; ++i) {
     std::string_view arg = argv[i];
@@ -113,6 +126,11 @@ export int eval_main(int argc, char **argv) {
 
     if (arg == "-d" || arg == "--debruijn") {
       show_debruijn = true;
+      continue;
+    }
+
+    if (arg == "--jit") {
+      use_jit = true;
       continue;
     }
 
@@ -144,13 +162,13 @@ export int eval_main(int argc, char **argv) {
   }
 
   if (inputs.empty())
-    return repl(show_ast, show_debruijn);
+    return repl(show_ast, show_debruijn, use_jit);
 
   int status = 0;
 
   for (const auto &input : inputs) {
     if (input.kind == Input::Kind::Code) {
-      if (!evaluate_source("<code>", input.value, show_ast, show_debruijn))
+      if (!evaluate_source("<code>", input.value, show_ast, show_debruijn, 0, use_jit))
         status = 1;
       continue;
     }
@@ -162,7 +180,7 @@ export int eval_main(int argc, char **argv) {
       continue;
     }
 
-    if (!evaluate_source(input.value, *source, show_ast, show_debruijn))
+    if (!evaluate_source(input.value, *source, show_ast, show_debruijn, 0, use_jit))
       status = 1;
   }
 

@@ -1,7 +1,5 @@
 build/
 
-src/backend
-
 # Editor / tooling
 .cache/
 .vscode/

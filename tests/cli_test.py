@@ -13,6 +13,7 @@ Options:
   -c, --code <expr>  Evaluate <expr> from the command line
   -a, --ast          Print the parsed syntax tree before evaluating
   -d, --debruijn     Print the parsed expression using De Bruijn indices before evaluating
+  --jit              Execute using the LLVM JIT backend instead of the interpreter
   -h, --help         Print this help and exit
 
 With no code or files, lam starts an interactive REPL.
@@ -26,6 +27,18 @@ REPL_HELP = (
     "  :help, :h     show this help\n"
     "  :quit, :q     exit\n"
 )
+
+COMPILE_USAGE = """Usage: lam compile [options] [file...]
+
+Compile lambda calculus expressions to LLVM IR.
+
+Options:
+  -c, --code <expr>    Compile <expr> from the command line
+  -o, --output <file>  Write output to <file> (default: stdout)
+  -h, --help           Print this help and exit
+
+With no code or files, lam compile reads from standard input.
+"""
 
 
 def run(lam, args, *, cwd=None, stdin=None):
@@ -170,6 +183,117 @@ def test_repl(lam):
     )
 
 
+def test_compile_run(lam):
+    check_cli(lam, ["compile", "--help"], stdout=COMPILE_USAGE)
+    check_cli(lam, ["compile", "-h"], stdout=COMPILE_USAGE)
+
+    check_cli(
+        lam,
+        ["compile", "-c"],
+        returncode=2,
+        stderr="lam compile: option '-c' requires an argument\nTry 'lam compile --help' for more information.\n",
+    )
+    check_cli(
+        lam,
+        ["compile", "--unknown"],
+        returncode=2,
+        stderr="lam compile: unknown option '--unknown'\nTry 'lam compile --help' for more information.\n",
+    )
+    check_cli(
+        lam,
+        ["compile", "-r"],
+        returncode=2,
+        stderr="lam compile: unknown option '-r'\nTry 'lam compile --help' for more information.\n",
+    )
+    check_cli(
+        lam,
+        ["compile", "-o"],
+        returncode=2,
+        stderr="lam compile: option '-o' requires an argument\nTry 'lam compile --help' for more information.\n",
+    )
+
+    result = run(lam, ["compile", "-c", "(lam x. x) (lam y. y)"])
+    check(result.returncode, 0, "lam compile -c exit code")
+    check("define i32 @main()" in result.stdout, True, "compiled IR should define main")
+    check("lam_readback" in result.stdout, True, "compiled IR should include the readback runtime")
+    check(result.stderr, "", "lam compile -c stderr")
+
+    check_cli(lam, ["--jit", "-c", "(lam x. x) (lam y. y)"], stdout="lam y. y\n\n")
+    check_cli(lam, ["--jit", "-c", "x (lam x. x)"], stdout="x (lam x_1. x_1)\n\n")
+    check_cli(lam, ["--jit", "-c", "(lam x. lam y. x) y"], stdout="lam y_1. y\n\n")
+    check_cli(lam, ["--jit", "-c", "f (g x)"], stdout="f (g x)\n\n")
+    check_cli(lam, ["--jit", "--code", "x", "-c", "lam y. y"], stdout="x\n\nlam y. y\n\n")
+    check_cli(lam, ["--jit"], stdin="x\n:quit\n", stdout=REPL_BANNER + "> x\n\n> ")
+
+    parse_error = (
+        "<code>:1:1: error: expected an expression, found unexpected character '@'\n"
+        "@\n"
+        "^\n"
+    )
+    check_cli(lam, ["--jit", "-c", "@"], returncode=1, stderr=parse_error)
+    check_cli(
+        lam,
+        ["--jit", "-c", "x", "-c", "@", "-c", "y"],
+        returncode=1,
+        stdout="x\n\ny\n\n",
+        stderr=parse_error,
+    )
+    check_cli(
+        lam,
+        ["compile"],
+        stdin="@",
+        returncode=1,
+        stderr=(
+            "<stdin>:1:1: error: expected an expression, found unexpected character '@'\n"
+            "@\n"
+            "^\n"
+        ),
+    )
+
+    result = run(lam, ["compile", "-c", "x", "-c", "@", "-c", "y"])
+    check(result.returncode, 1, "lam compile partial failure exit code")
+    check(result.stdout.count("; ModuleID = 'lam'"), 2, "successful inputs should still be emitted")
+    check(result.stderr, parse_error, "lam compile partial failure stderr")
+
+    result = run(lam, ["compile"], stdin="lam x. x\n")
+    check(result.returncode, 0, "lam compile stdin exit code")
+    check("define i32 @main()" in result.stdout, True, "stdin should compile to IR")
+    check(result.stderr, "", "lam compile stdin stderr")
+
+    with tempfile.TemporaryDirectory() as directory:
+        cwd = pathlib.Path(directory)
+
+        (cwd / "program.lam").write_text("lam x. x\n", encoding="utf-8")
+        check_cli(lam, ["--jit", "program.lam"], cwd=cwd, stdout="lam x. x\n\n")
+        check_cli(
+            lam,
+            ["--jit", "missing.lam"],
+            cwd=cwd,
+            returncode=1,
+            stderr="lam: cannot read 'missing.lam'\n",
+        )
+
+        output_path = cwd / "program.ll"
+        result = run(lam, ["compile", "-o", "program.ll", "program.lam"], cwd=cwd)
+        check(result.returncode, 0, "lam compile -o exit code")
+        check(result.stdout, "", "lam compile -o stdout")
+        check(result.stderr, "", "lam compile -o stderr")
+        ir = output_path.read_text(encoding="utf-8")
+        check("define i32 @main()" in ir, True, "output file should contain compiled IR")
+
+        (cwd / "bad.lam").write_text("lam x. x\n)\n", encoding="utf-8")
+        check_cli(
+            lam,
+            ["--jit", "bad.lam"],
+            cwd=cwd,
+            returncode=1,
+            stderr="bad.lam:2:1: error: unexpected trailing input, found ')'\n)\n^\n",
+        )
+
+        (cwd / "-weird.lam").write_text("x", encoding="utf-8")
+        check_cli(lam, ["--jit", "--", "-weird.lam"], cwd=cwd, stdout="x\n\n")
+
+
 def main():
     if len(sys.argv) != 2:
         print(f"usage: {sys.argv[0]} <path-to-lam>", file=sys.stderr)
@@ -178,6 +302,7 @@ def main():
     lam = sys.argv[1]
     test_cli(lam)
     test_repl(lam)
+    test_compile_run(lam)
     print("CLI tests passed")
     return 0
 

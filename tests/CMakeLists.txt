@@ -5,6 +5,7 @@ add_executable(lam_tests
   analysis_test.cpp
   krivine_test.cpp
   printer_test.cpp
+  backend_test.cpp
 )
 
 target_sources(lam_tests
@@ -15,7 +16,7 @@ target_sources(lam_tests
 
 target_link_libraries(lam_tests PRIVATE lam_core)
 
-foreach(suite IN ITEMS tokenizer parser analysis krivine printer)
+foreach(suite IN ITEMS tokenizer parser analysis krivine printer backend)
   add_test(NAME lam.unit.${suite} COMMAND lam_tests --suite ${suite})
   set_tests_properties(lam.unit.${suite} PROPERTIES TIMEOUT 60)
 endforeach()

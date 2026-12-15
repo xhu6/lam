@@ -16,6 +16,10 @@ Usage:
 ```bash
 mise run build
 ./build/lam -c "(lam x. x x) (lam x. x)"
+
+# Compile or execute through the LLVM backend.
+./build/lam compile -c "(lam x. x)"
+./build/lam --jit -c "(lam x. x) (lam y. y)"
 ```
 
 ## Syntax
