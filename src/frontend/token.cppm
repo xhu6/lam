@@ -22,7 +22,7 @@ export struct Token {
 
 public:
   Token(TokenType type, lam::interner::NameID text, SourceSpan location = {})
-    : type(type), text(text), location(location) {}
+      : type(type), text(text), location(location) {}
 };
 
 } // namespace lam::token
