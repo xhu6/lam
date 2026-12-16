@@ -1,6 +1,6 @@
 # Lam
 
-An untyped lambda calculus interpreter.
+An untyped lambda calculus interpreter and compiler.
 
 Requirements:
 - [Mise](https://mise.jdx.dev), which installs CMake >= 4.5 and Ninja
@@ -38,12 +38,63 @@ mise run build
 
 ## Evaluation
 
+### Krivine (interpreter)
+
+WHNF
 ```
-    ? e1 ~> e1'
+    e1 ~> e1'
+    ---------------
     e1 e2 ~> e1' e2
 
-    ? e ~> e'
-    lam x. e ~> lam x. e'
-
+    ------------------------
     (lam x. e) e2 ~> e[e2/x]
+```
+
+### LLVM
+
+Call-by-value normalisation by evaluation
+```
+    v ::= Closure(x, e, env)
+        | Neutral(n)
+
+    n ::= Var(x)
+        | App(n, v)
+
+
+    env[x] = v
+    -------------
+    env |- x => v
+
+    x not in dom(env)
+    ---------------------------
+    env |- x => Neutral(Var(x))
+
+    -------------------------------------
+    env |- lam x. e => Closure(x, e, env)
+
+    env |- e1 => Closure(x, e, env')
+    env |- e2 => v2
+    env'[x -> v2] |- e => v
+    --------------------------------
+    env |- e1 e2 => v
+
+    env |- e1 => Neutral(n)
+    env |- e2 => v
+    ----------------------------------
+    env |- e1 e2 => Neutral(App(n, v))
+
+
+    {} |- e => v
+    ----------------------------------
+    normalise(e) = readback_{FV(e)}(v)
+
+    readback_X(Neutral(n)) = readback_neutral_X(n)
+
+    readback_neutral_X(Var(x))    = x
+    readback_neutral_X(App(n, v)) = readback_neutral_X(n) readback_X(v)
+
+    x' not in X
+    env[x -> Neutral(Var(x'))] |- e => v
+    ---------------------------------------------------------------
+    readback_X(Closure(x, e, env)) = lam x'. readback_{X U {x'}}(v)
 ```
