@@ -1,6 +1,6 @@
 import std;
 
-import lam.codegen;
+import lam.generator;
 import lam.runner;
 import lam.test;
 
@@ -13,7 +13,7 @@ using lam::test::parse_ok;
 std::string run_source(std::string_view source) {
   auto expr = parse_ok(source);
 
-  lam::codegen::Generator generator;
+  lam::generator::Generator generator;
   generator.generate(expr);
   check(generator.ok(), generator.error().value_or("code generation failed"));
   check(generator.verify(), "generated module failed verification");
@@ -41,7 +41,7 @@ void backend_tests(lam::test::Suite &suite) {
   });
 
   suite.test("backend: generator can be reused for multiple expressions", [] {
-    lam::codegen::Generator generator;
+    lam::generator::Generator generator;
 
     auto first = parse_ok("(lam x. x) (lam y. y)");
     generator.generate(first);
@@ -62,7 +62,7 @@ void backend_tests(lam::test::Suite &suite) {
   suite.test("backend: runner can execute multiple modules", [] {
     auto expr = parse_ok("(lam x. lam y. x) z");
 
-    lam::codegen::Generator generator;
+    lam::generator::Generator generator;
     generator.generate(expr);
     check(generator.ok(), generator.error().value_or("generation failed"));
     check(generator.verify(), "module failed verification");

@@ -19,7 +19,7 @@ export class Runner {
   std::optional<std::string> error_;
 
 public:
-  std::optional<std::string> run(std::string_view ir) {
+  std::optional<std::string> run(std::string_view ir, bool optimize = true) {
     error_.reset();
 
     static std::once_flag initialize_targets;

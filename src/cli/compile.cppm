@@ -4,8 +4,9 @@ import std;
 
 import lam.ast;
 import lam.cli.support;
-import lam.codegen;
+import lam.generator;
 import lam.runner;
+import lam.pipeline;
 
 namespace lam::cli {
 
@@ -16,44 +17,41 @@ Compile lambda calculus expressions to LLVM IR.
 Options:
   -c, --code <expr>    Compile <expr> from the command line
   -o, --output <file>  Write output to <file> (default: stdout)
+  --no-opt             Disable LLVM optimizations
   -h, --help           Print this help and exit
 
 With no code or files, lam compile reads from standard input.
 )";
 
-std::optional<std::string> compile_expression(const lam::ast::Expr &expr, std::string_view label) {
-  lam::codegen::Generator generator;
-  generator.generate(expr);
-
-  if (!generator.ok()) {
-    std::println(std::cerr, "{}: error: {}", label, generator.error().value_or("code generation failed"));
+std::optional<std::string> compile_expression(
+  const lam::ast::Expr &expr, std::string_view label, bool optimize = true) {
+  lam::pipeline::Compiler compiler;
+  lam::pipeline::Options options;
+  options.optimize = optimize;
+  if (!compiler.compile(expr, options)) {
+    std::println(std::cerr, "{}: error: {}", label, compiler.error().value_or("compilation failed"));
     return std::nullopt;
   }
-
-  if (!generator.verify()) {
-    std::println(std::cerr, "{}: error: generated module failed verification", label);
-    return std::nullopt;
-  }
-
-  return generator.ir();
+  return compiler.ir();
 }
 
 std::optional<std::string> compile_source(
-  std::string_view label, const std::string &source, std::size_t line_offset = 0) {
+  std::string_view label, const std::string &source, std::size_t line_offset = 0, bool optimize = true) {
   auto expr = parse_source(label, source, line_offset);
   if (!expr)
     return std::nullopt;
 
-  return compile_expression(*expr, label);
+  return compile_expression(*expr, label, optimize);
 }
 
-export std::optional<std::string> run_expression(const lam::ast::Expr &expr, std::string_view label) {
-  auto ir = compile_expression(expr, label);
+export std::optional<std::string> run_expression(
+  const lam::ast::Expr &expr, std::string_view label, bool optimize = true) {
+  auto ir = compile_expression(expr, label, optimize);
   if (!ir)
     return std::nullopt;
 
   lam::runner::Runner runner;
-  auto result = runner.run(*ir);
+  auto result = runner.run(*ir, optimize);
   if (!result) {
     std::println(std::cerr, "{}: error: {}", label, runner.error().value_or("execution failed"));
     return std::nullopt;
@@ -71,6 +69,7 @@ export int compile_main(int argc, char **argv) {
 
   std::vector<CompileInput> inputs;
   std::optional<std::string> output_path;
+  bool optimize = true;
 
   for (int i = 2; i < argc; ++i) {
     std::string_view arg = argv[i];
@@ -102,6 +101,11 @@ export int compile_main(int argc, char **argv) {
       continue;
     }
 
+    if (arg == "--no-opt") {
+      optimize = false;
+      continue;
+    }
+
     if (arg == "--") {
       for (++i; i < argc; ++i)
         inputs.push_back({Input::Kind::File, argv[i], argv[i]});
@@ -130,7 +134,7 @@ export int compile_main(int argc, char **argv) {
     std::optional<std::string> result;
 
     if (input.kind == Input::Kind::Code) {
-      result = compile_source(input.label, input.value);
+      result = compile_source(input.label, input.value, 0, optimize);
     } else {
       auto source = read_file(input.value);
       if (!source) {
@@ -138,7 +142,7 @@ export int compile_main(int argc, char **argv) {
         status = 1;
         continue;
       }
-      result = compile_source(input.label, *source);
+      result = compile_source(input.label, *source, 0, optimize);
     }
 
     if (!result) {

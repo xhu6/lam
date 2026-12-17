@@ -1,0 +1,10 @@
+(lam n.
+  n (lam x. lam t. lam f. f)
+    (lam t. lam f. t))
+((lam b. lam e. e b)
+  (lam f. lam x. f (f x))
+  (lam f. lam x.
+    f (f (f (f (f (f (f (f (f (f (
+    f (f (f (f (f (f (f (f (f (f (
+    f (f (f (f (f (f (f (f (f (f (
+      x))))))))))))))))))))))))))))))))

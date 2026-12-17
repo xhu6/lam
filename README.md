@@ -20,6 +20,10 @@ mise run build
 # Compile or execute through the LLVM backend.
 ./build/lam compile -c "(lam x. x)"
 ./build/lam --jit -c "(lam x. x) (lam y. y)"
+
+# Targeted optimizations are enabled by default; --no-opt disables them.
+./build/lam compile --no-opt -c "(lam x. x)"
+./build/lam --jit --no-opt -c "(lam x. x) (lam y. y)"
 ```
 
 ## Syntax

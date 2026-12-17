@@ -14,6 +14,7 @@ Options:
   -a, --ast          Print the parsed syntax tree before evaluating
   -d, --debruijn     Print the parsed expression using De Bruijn indices before evaluating
   --jit              Execute using the LLVM JIT backend instead of the interpreter
+  --no-opt           Disable LLVM optimizations for the JIT backend
   -h, --help         Print this help and exit
 
 With no code or files, lam starts an interactive REPL.
@@ -35,6 +36,7 @@ Compile lambda calculus expressions to LLVM IR.
 Options:
   -c, --code <expr>    Compile <expr> from the command line
   -o, --output <file>  Write output to <file> (default: stdout)
+  --no-opt             Disable LLVM optimizations
   -h, --help           Print this help and exit
 
 With no code or files, lam compile reads from standard input.
@@ -214,11 +216,19 @@ def test_compile_run(lam):
 
     result = run(lam, ["compile", "-c", "(lam x. x) (lam y. y)"])
     check(result.returncode, 0, "lam compile -c exit code")
-    check("define i32 @main()" in result.stdout, True, "compiled IR should define main")
+    check("@main()" in result.stdout, True, "compiled IR should define main")
     check("lam_readback" in result.stdout, True, "compiled IR should include the readback runtime")
     check(result.stderr, "", "lam compile -c stderr")
 
+    check("define { ptr, ptr } @lam_main() {" in result.stdout, True, "default IR should be unoptimized")
+
+    unoptimized = run(lam, ["compile", "--no-opt", "-c", "(lam x. x) (lam y. y)"])
+    check(unoptimized.returncode, 0, "lam compile --no-opt exit code")
+    check(unoptimized.stdout == result.stdout, True, "--no-opt should match default IR")
+    check(unoptimized.stderr, "", "lam compile --no-opt stderr")
+
     check_cli(lam, ["--jit", "-c", "(lam x. x) (lam y. y)"], stdout="lam y. y\n\n")
+    check_cli(lam, ["--jit", "--no-opt", "-c", "(lam x. x) (lam y. y)"], stdout="lam y. y\n\n")
     check_cli(lam, ["--jit", "-c", "x (lam x. x)"], stdout="x (lam x_1. x_1)\n\n")
     check_cli(lam, ["--jit", "-c", "(lam x. lam y. x) y"], stdout="lam y_1. y\n\n")
     check_cli(lam, ["--jit", "-c", "f (g x)"], stdout="f (g x)\n\n")
@@ -257,8 +267,13 @@ def test_compile_run(lam):
 
     result = run(lam, ["compile"], stdin="lam x. x\n")
     check(result.returncode, 0, "lam compile stdin exit code")
-    check("define i32 @main()" in result.stdout, True, "stdin should compile to IR")
+    check("@main()" in result.stdout, True, "stdin should compile to IR")
     check(result.stderr, "", "lam compile stdin stderr")
+
+    result = run(lam, ["compile", "--no-opt"], stdin="lam x. x\n")
+    check(result.returncode, 0, "lam compile --no-opt stdin exit code")
+    check("define { ptr, ptr } @lam_main() {" in result.stdout, True, "no-opt stdin IR should be unoptimized")
+    check(result.stderr, "", "lam compile --no-opt stdin stderr")
 
     with tempfile.TemporaryDirectory() as directory:
         cwd = pathlib.Path(directory)
@@ -279,7 +294,7 @@ def test_compile_run(lam):
         check(result.stdout, "", "lam compile -o stdout")
         check(result.stderr, "", "lam compile -o stderr")
         ir = output_path.read_text(encoding="utf-8")
-        check("define i32 @main()" in ir, True, "output file should contain compiled IR")
+        check("@main()" in ir, True, "output file should contain compiled IR")
 
         (cwd / "bad.lam").write_text("lam x. x\n)\n", encoding="utf-8")
         check_cli(

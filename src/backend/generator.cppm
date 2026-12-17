@@ -18,7 +18,7 @@ module;
 
 #include "runtime_bitcode.h"
 
-export module lam.codegen;
+export module lam.generator;
 
 import std;
 
@@ -26,7 +26,7 @@ import lam.ast;
 import lam.analysis;
 import lam.interner;
 
-namespace lam::codegen {
+namespace lam::generator {
 
 using namespace lam::ast;
 using namespace lam::analysis;
@@ -238,7 +238,7 @@ export class Generator {
       return;
     runtime_emitted_ = true;
 
-    auto runtime = llvm::parseBitcodeFile(runtime_bitcode(), *context);
+    auto runtime = llvm::parseBitcodeFile(codegen::runtime_bitcode(), *context);
     if (!runtime) {
       if (!error_)
         error_ = std::format("failed to parse readback runtime bitcode: {}", llvm::toString(runtime.takeError()));
@@ -416,6 +416,8 @@ public:
     module->print(llvm::errs(), nullptr);
     llvm::verifyModule(*module, &llvm::errs());
   }
+
+  llvm::Module &get_module() { return *module; }
 };
 
-} // namespace lam::codegen
+} // namespace lam::generator
