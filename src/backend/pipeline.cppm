@@ -1,6 +1,6 @@
 module;
 
-#include <llvm/IR/Module.h>
+#include "llvm/IR/Module.h"
 
 export module lam.pipeline;
 
